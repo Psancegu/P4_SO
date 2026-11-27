@@ -1,0 +1,10 @@
+# Ignorar todos los CSV por defecto solo se subiran al repo el catálogo y el small
+*.csv
+
+# Excepciones: mantener el catálogo y el dataset pequeño
+!catalogo.csv
+!XVPCA_small.csv
+
+# Ejecutables y archivos objeto generados al compilar todos fuera
+*.o
+
