@@ -2,9 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "estructuradatos.h"
+#include "medidas.h"
 
 /* Quita el '\n' o '\r' del final de la cadena si existen */
-static void quitar_salto(char *linea) {
+void quitar_salto(char *linea) {
     size_t len = strlen(linea);
     while (len > 0 && (linea[len - 1] == '\n' || linea[len - 1] == '\r')) {
         linea[len - 1] = '\0';
@@ -13,7 +14,7 @@ static void quitar_salto(char *linea) {
 }
 
 /* Convierte un texto a entero positivo (máximo 9 dígitos para evitar desbordamiento) */
-static int a_entero(const char *texto, int *numero) {
+int a_entero(const char *texto, int *numero) {
     if (texto == NULL || texto[0] == '\0') {
         return 0;
     }
@@ -34,7 +35,7 @@ static int a_entero(const char *texto, int *numero) {
 }
 
 /* Convierte un texto a double (admite signo '-' o '+' y punto decimal '.') */
-static int a_double(const char *texto, double *numero) {
+int a_double(const char *texto, double *numero) {
     if (texto == NULL || texto[0] == '\0') {
         return 0;
     }
@@ -70,7 +71,7 @@ static int a_double(const char *texto, double *numero) {
 }
 
 /* Comprueba que la fecha tenga formato AAAA-MM-DD */
-static int fecha_valida(const char *fecha) {
+int fecha_valida(const char *fecha) {
     if (fecha == NULL || strlen(fecha) != 10) {
         return 0;
     }
@@ -91,7 +92,7 @@ static int fecha_valida(const char *fecha) {
 }
 
 /* Devuelve 1 si (fecha_a, hora_a) es cronológicamente anterior a (fecha_b, hora_b) */
-static int es_mas_antiguo(const char *fecha_a, int hora_a, const char *fecha_b, int hora_b) {
+int es_mas_antiguo(const char *fecha_a, int hora_a, const char *fecha_b, int hora_b) {
     int cmp = strcmp(fecha_a, fecha_b);
     if (cmp < 0) {
         return 1;

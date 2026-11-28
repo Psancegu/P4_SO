@@ -2,9 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "estructuradatos.h"
+#include "catalogo.h"
 
 /* Quita el '\n' o '\r' del final de la cadena si existen */
-static void quitar_salto(char *linea) {
+void quitar_salto(char *linea) {
     size_t len = strlen(linea);
     while (len > 0 && (linea[len - 1] == '\n' || linea[len - 1] == '\r')) { // Esto es para evitar los carretes
         linea[len - 1] = '\0';
@@ -13,7 +14,7 @@ static void quitar_salto(char *linea) {
 }
 
 /* Reserva memoria y copia una cadena de texto */
-static char *copiar_texto(const char *origen) {
+char *copiar_texto(const char *origen) {
     size_t len = strlen(origen);
     char *copia = malloc(len + 1);
     if (copia == NULL) {
@@ -24,7 +25,7 @@ static char *copiar_texto(const char *origen) {
 }
 
 /* Convesión a entero simple, mira que cada dígito esté entre 0 y 9 y si hay más de 9 dígitos fuera (overflow)*/
-static int a_entero(const char *texto, int *numero) {
+int a_entero(const char *texto, int *numero) {
     if (texto == NULL || texto[0] == '\0') {
         return 0;
     }
@@ -42,19 +43,6 @@ static int a_entero(const char *texto, int *numero) {
 
     *numero = atoi(texto);
     return 1;
-}
-
-/* Libera toda la memoria reservada para el catálogo */
-void liberar_catalogo(EstructuraDatos *stats, int k) {
-    if (stats == NULL) {
-        return;
-    }
-
-    for (int i = 0; i < k; i++) {
-        free(stats[i].codi_eoi);
-        free(stats[i].unidad);
-    }
-    free(stats);
 }
 
 /* Carga catalogo.csv en un array dinámico de K elementos.

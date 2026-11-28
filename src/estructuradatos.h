@@ -24,4 +24,8 @@ typedef struct {
     int tiene_extremos;
 } EstructuraDatos;
 
+
+void liberar_catalogo(EstructuraDatos *stats, int k);
+int imprimir_resultados(const EstructuraDatos *stats, int k);
+
 #endif
