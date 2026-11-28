@@ -3,36 +3,7 @@
 #include <string.h>
 #include "estructuradatos.h"
 #include "medidas.h"
-
-/* Quita el '\n' o '\r' del final de la cadena si existen */
-void quitar_salto(char *linea) {
-    size_t len = strlen(linea);
-    while (len > 0 && (linea[len - 1] == '\n' || linea[len - 1] == '\r')) {
-        linea[len - 1] = '\0';
-        len--;
-    }
-}
-
-/* Convierte un texto a entero positivo (máximo 9 dígitos para evitar desbordamiento) */
-int a_entero(const char *texto, int *numero) {
-    if (texto == NULL || texto[0] == '\0') {
-        return 0;
-    }
-
-    size_t digitos = 0;
-    for (size_t i = 0; texto[i] != '\0'; i++) {
-        if (texto[i] < '0' || texto[i] > '9') {
-            return 0;
-        }
-        digitos++;
-        if (digitos > 9) {
-            return 0;
-        }
-    }
-
-    *numero = atoi(texto);
-    return 1;
-}
+#include "catalogo.h"
 
 /* Convierte un texto a double (admite signo '-' o '+' y punto decimal '.') */
 int a_double(const char *texto, double *numero) {

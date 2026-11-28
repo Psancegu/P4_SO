@@ -1,5 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include "estructuradatos.h"
+#include "catalogo.h"
+#include "medidas.h"
 
 /* CONDICIONES LECTURA
  * Tamaño máximo de línea de Lectura 512 Bytes
@@ -21,28 +24,54 @@
 */
 
 int main(int argc, char *argv[]) {
-
-
-    // Comprobación de argumentos de entrada
     if (argc != 3) {
-        printf("Uso: %s catalogo.csv datos.csv\n", argv[0]);
-        return 1;
-    }
-
-    FILE *f_catalogo = fopen(argv[1], "r");
-    if (!f_catalogo) {
-        perror("Error al abrir el catalogo");
+        fprintf(stderr, "Uso: %s <catalogo.csv> <medidas.csv>\n", argv[0]);
         return EXIT_FAILURE;
     }
 
-    FILE *f_datos = fopen(argv[2], "r");
-    if (!f_datos) {
-        perror("Error al abrir el fichero de datos");
+    const char *ruta_catalogo = argv[1];
+    const char *ruta_medidas = argv[2];
+
+    FILE *f_catalogo = fopen(ruta_catalogo, "r");
+    if (f_catalogo == NULL) {
+        fprintf(stderr, "Error: no se ha podido abrir el fichero de catalogo '%s'\n", ruta_catalogo);
+        return EXIT_FAILURE;
+    }
+
+    FILE *f_medidas = fopen(ruta_medidas, "r");
+    if (f_medidas == NULL) {
+        fprintf(stderr, "Error: no se ha podido abrir el fichero de medidas '%s'\n", ruta_medidas);
         fclose(f_catalogo);
         return EXIT_FAILURE;
     }
 
-    return 0;
+    EstructuraDatos *stats = NULL;
+    int k = 0;
+
+    if (!cargar_catalogo(f_catalogo, &stats, &k)) {
+        fclose(f_catalogo);
+        fclose(f_medidas);
+        return EXIT_FAILURE;
+    }
+
+    fclose(f_catalogo);
+    f_catalogo = NULL;
+
+    if (!procesar_medidas(f_medidas, stats, k)) {
+        liberar_catalogo(stats, k);
+        fclose(f_medidas);
+        return EXIT_FAILURE;
+    }
+
+    fclose(f_medidas);
+    f_medidas = NULL;
+
+    int ok_salida = imprimir_resultados(stats, k);
+    liberar_catalogo(stats, k);
+
+    if (!ok_salida) {
+        return EXIT_FAILURE;
+    }
+
+    return EXIT_SUCCESS;
 }
-
-
