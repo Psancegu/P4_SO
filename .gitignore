@@ -4,6 +4,11 @@
 # Excepciones: mantener el catálogo y el dataset pequeño
 !catalogo.csv
 !XVPCA_small.csv
+!test_catalogo_errores.csv
+!test_catalogo_valido.csv
+!test_medidas_errores.csv
+!test_medidas_valido.csv
+
 
 # Ejecutables y archivos objeto generados al compilar todos fuera
 *.o
