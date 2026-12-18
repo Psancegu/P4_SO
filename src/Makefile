@@ -6,7 +6,7 @@ LDFLAGS = -lm
 BASE_SRCS = estructuradatos.c catalogo.c medidas.c
 BASE_HDRS = estructuradatos.h catalogo.h medidas.h
 
-all: secuencial paralelo prodcons
+all: secuencial paralelo
 
 secuencial: secuencial.c $(BASE_SRCS) $(BASE_HDRS)
 	$(CC) $(CFLAGS) secuencial.c $(BASE_SRCS) -o secuencial $(LDFLAGS)
@@ -15,4 +15,4 @@ paralelo: paralelo.c concurrencia.c concurrencia.h $(BASE_SRCS) $(BASE_HDRS)
 	$(CC) $(CFLAGS) $(PTHREAD_FLAGS) paralelo.c concurrencia.c $(BASE_SRCS) -o paralelo $(LDFLAGS)
 
 clean:
-	rm -f secuencial paralelo prodcons *.o
+	rm -f secuencial paralelo  *.o
