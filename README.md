@@ -108,3 +108,64 @@ Nos ha dado que no hay ninguna fuga de memoria, ni accesos fuera de límites.
 ==25181== For lists of detected and suppressed errors, rerun with: -s
 ==25181== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
 ```
+
+# Código paralelo.c
+
+## Análisis Memcheck
+
+```
+gcc -Wall -Wextra -O2 -g secuencial.c estructuradatos.c catalogo.c medidas.c -o secuencial -lm
+valgrind --tool=memcheck --leak-check=full ./secuencial ../data/catalogo.csv ../data/XVPCA_small.csv > /dev/null
+```
+
+No nos ha dado ningun tipo de problema de memoria:
+```
+==18197== HEAP SUMMARY:
+==18197==     in use at exit: 0 bytes in 0 blocks
+==18197==   total heap usage: 1 allocs, 1 frees, 472 bytes allocated
+==18197== 
+==18197== All heap blocks were freed -- no leaks are possible
+==18197== 
+==18197== For lists of detected and suppressed errors, rerun with: -s
+==18197== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+```
+
+
+# Testing de Corrección y tiempo con un Script de Bash
+
+Con la ayuda de la IA hemos creado un archivo para automatizar el testing de tiempo las versiones entre secuencial y paralelo (`pruebas_paralelo.sh`):
+```out
+=== SECUENCIAL ===
+real=2.73 user=2.70 sys=0.03
+=== PARALELO ===
+--- H=1 N=1 ---
+real=2.92 user=2.88 sys=0.03
+OK H=1 N=1
+--- H=1 N=100 ---
+real=2.90 user=2.86 sys=0.03
+OK H=1 N=100
+--- H=1 N=1000 ---
+real=2.96 user=2.92 sys=0.03
+OK H=1 N=1000
+--- H=2 N=1 ---
+real=1.88 user=3.54 sys=0.15
+OK H=2 N=1
+--- H=2 N=10 ---
+real=1.61 user=3.14 sys=0.06
+OK H=2 N=10
+--- H=2 N=100 ---
+real=1.55 user=3.06 sys=0.04
+OK H=2 N=100
+--- H=2 N=1000 ---
+real=1.58 user=3.10 sys=0.04
+OK H=2 N=1000
+--- H=4 N=1 ---
+real=1.93 user=5.94 sys=1.05
+OK H=4 N=1
+--- H=4 N=100 ---
+real=1.10 user=4.31 sys=0.06
+OK H=4 N=100
+--- H=4 N=1000 ---
+real=1.25 user=4.93 sys=0.06
+OK H=4 N=1000
+```

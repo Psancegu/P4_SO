@@ -74,15 +74,14 @@ int es_mas_antiguo(const char *fecha_a, int hora_a, const char *fecha_b, int hor
     return 0;
 }
 
-/* Procesa el fichero de medidas y actualiza las estadísticas en stats[0..k-1].
- * Devuelve 1 si va bien y 0 si hay algún error. */
-int procesar_medidas(FILE *f_medidas, EstructuraDatos *stats, int k) {
-    if (f_medidas == NULL || stats == NULL || k <= 0) {
+/* Lee y valida la línea de cabecera del fichero de medidas.
+ * Devuelve 1 si es correcta y 0 si hay algún error. */
+int validar_cabecera_medidas(FILE *f_medidas) {
+    if (f_medidas == NULL) {
         return 0;
     }
 
     char linea[BUFFER_SIZE];
-    int num_linea = 0;
 
     /* Leemos la línea de la cabecera */
     if (fgets(linea, BUFFER_SIZE, f_medidas) == NULL) {
@@ -93,7 +92,6 @@ int procesar_medidas(FILE *f_medidas, EstructuraDatos *stats, int k) {
         fprintf(stderr, "Error en medidas linea 1: fichero vacio\n");
         return 0;
     }
-    num_linea++;
     quitar_salto(linea);
 
     const char *cabecera_esperada =
@@ -101,105 +99,197 @@ int procesar_medidas(FILE *f_medidas, EstructuraDatos *stats, int k) {
         "H13,H14,H15,H16,H17,H18,H19,H20,H21,H22,H23,H24";
 
     if (strcmp(linea, cabecera_esperada) != 0) {
-        fprintf(stderr, "Error en medidas linea %d: cabecera incorrecta\n", num_linea);
+        fprintf(stderr, "Error en medidas linea 1: cabecera incorrecta\n");
         return 0;
     }
+
+    return 1;
+}
+
+/* Analiza una única línea de medidas y guarda el resultado en *out (thread-safe).
+ * Si num_linea > 0, indica el número de línea en los mensajes de error.
+ * Devuelve 1 si es válida, 0 si es una línea vacía a saltar, o -1 si hay error. */
+int analizar_linea(char *linea, int k, int num_linea, ResumenFila *out) {
+    quitar_salto(linea);
+
+    if (linea[0] == '\0') {
+        return 0;
+    }
+
+    /* Separar los 26 campos por comas (conservando campos horarios vacíos) */
+    char *campos[26] = {NULL}; // Vector de punteros a donde empieza cada campo en la string linea.
+    char *actual = linea;      // Definimos la actual como la primera letra.
+    int col = 0;
+
+    /* Vamos avanzando en el bucle y cambiamos las comas por '\0' para diferenciar a la hora de leer */
+    while (col < 26) {
+        campos[col] = actual;
+        col++;
+        char *coma = strchr(actual, ',');
+        if (coma == NULL) {
+            break;
+        }
+        *coma = '\0';
+        actual = coma + 1;
+    }
+
+    /* Checks de formato de la línea */
+    if (col < 26) {
+        if (num_linea > 0) {
+            fprintf(stderr, "Error en medidas linea %d: se esperaban 26 campos, pero se han encontrado %d\n", num_linea, col);
+        } else {
+            fprintf(stderr, "Error en medidas: se esperaban 26 campos, pero se han encontrado %d\n", col);
+        }
+        return -1;
+    }
+
+    if (strchr(actual, ',') != NULL) {
+        if (num_linea > 0) {
+            fprintf(stderr, "Error en medidas linea %d: se esperaban 26 campos, pero se han encontrado mas de 26\n", num_linea);
+        } else {
+            fprintf(stderr, "Error en medidas: se esperaban 26 campos, pero se han encontrado mas de 26\n");
+        }
+        return -1;
+    }
+
+    /* Validamos ID y comprobamos que exista en el catálogo de 0 a k-1 */
+    int id = 0;
+    if (!a_entero(campos[0], &id) || id < 0 || id >= k) {
+        if (num_linea > 0) {
+            fprintf(stderr, "Error en medidas linea %d: ID invalido o fuera de rango\n", num_linea);
+        } else {
+            fprintf(stderr, "Error en medidas: ID invalido o fuera de rango\n");
+        }
+        return -1;
+    }
+
+    /* Validamos el formato AAAA-MM-DD de la fecha */
+    if (!fecha_valida(campos[1])) {
+        if (num_linea > 0) {
+            fprintf(stderr, "Error en medidas linea %d: FECHA invalida\n", num_linea);
+        } else {
+            fprintf(stderr, "Error en medidas: FECHA invalida\n");
+        }
+        return -1;
+    }
+
+    /* Inicializamos el resumen local de esta fila */
+    out->id = id;
+    strcpy(out->fecha, campos[1]);
+    out->min_val = 0.0;
+    out->min_hora = 0;
+    out->max_val = 0.0;
+    out->max_hora = 0;
+    out->presentes = 0;
+    out->ausentes = 0;
+    out->tiene_extremos = 0;
+
+    /* Procesamos las 24 columnas horarias (H01 en campos[2] hasta H24 en campos[25]) */
+    for (int h = 1; h <= NUM_HORAS; h++) {
+        const char *campo_hora = campos[1 + h];
+
+        if (campo_hora[0] == '\0') {
+            out->ausentes++;
+        } else {
+            double valor = 0.0;
+            if (!a_double(campo_hora, &valor)) {
+                if (num_linea > 0) {
+                    fprintf(stderr, "Error en medidas linea %d: valor numerico invalido en H%02d\n", num_linea, h);
+                } else {
+                    fprintf(stderr, "Error en medidas: valor numerico invalido en H%02d\n", h);
+                }
+                return -1;
+            }
+
+            out->presentes++;
+
+            if (out->tiene_extremos == 0) {
+                out->min_val = valor;
+                out->min_hora = h;
+                out->max_val = valor;
+                out->max_hora = h;
+                out->tiene_extremos = 1;
+            } else {
+                /* En una misma fila la fecha es igual y h crece (1..24),
+                 * así que ante empate siempre gana la hora anterior ya guardada. */
+                if (valor < out->min_val) {
+                    out->min_val = valor;
+                    out->min_hora = h;
+                }
+                if (valor > out->max_val) {
+                    out->max_val = valor;
+                    out->max_hora = h;
+                }
+            }
+        }
+    }
+
+    return 1;
+}
+
+/* Fusiona el resumen de una fila en la entrada correspondiente de stats */
+void actualizar_estadisticas(EstructuraDatos *dst, const ResumenFila *r) {
+    dst->presentes += r->presentes;
+    dst->ausentes += r->ausentes;
+    dst->filas++;
+
+    if (r->tiene_extremos == 0) {
+        return;
+    }
+
+    if (dst->tiene_extremos == 0) {
+        dst->min_val = r->min_val;
+        strcpy(dst->min_fecha, r->fecha);
+        dst->min_hora = r->min_hora;
+
+        dst->max_val = r->max_val;
+        strcpy(dst->max_fecha, r->fecha);
+        dst->max_hora = r->max_hora;
+
+        dst->tiene_extremos = 1;
+    } else {
+        if (r->min_val < dst->min_val ||
+            (r->min_val == dst->min_val && es_mas_antiguo(r->fecha, r->min_hora, dst->min_fecha, dst->min_hora))) {
+            dst->min_val = r->min_val;
+            strcpy(dst->min_fecha, r->fecha);
+            dst->min_hora = r->min_hora;
+        }
+
+        if (r->max_val > dst->max_val ||
+            (r->max_val == dst->max_val && es_mas_antiguo(r->fecha, r->max_hora, dst->max_fecha, dst->max_hora))) {
+            dst->max_val = r->max_val;
+            strcpy(dst->max_fecha, r->fecha);
+            dst->max_hora = r->max_hora;
+        }
+    }
+}
+
+/* Procesa el fichero de medidas y actualiza las estadísticas en stats[0..k-1].
+ * Devuelve 1 si va bien y 0 si hay algún error. */
+int procesar_medidas(FILE *f_medidas, EstructuraDatos *stats, int k) {
+    if (f_medidas == NULL || stats == NULL || k <= 0) {
+        return 0;
+    }
+
+    if (!validar_cabecera_medidas(f_medidas)) {
+        return 0;
+    }
+
+    char linea[BUFFER_SIZE];
+    int num_linea = 1;
+    ResumenFila resumen;
 
     /* Leemos cada registro diario */
     while (fgets(linea, BUFFER_SIZE, f_medidas) != NULL) {
         num_linea++;
-        quitar_salto(linea);
 
-        if (linea[0] == '\0') {
-            continue;
-        }
-
-        /* Separar los 26 campos por comas (conservando campos horarios vacíos) */
-        char *campos[26] = {NULL}; // Tenemos un vector de pointers de donde empieza cada campo enl a string linea.
-        char *actual = linea; // Definimos la actual como la primera letra.
-        int col = 0;
-
-        /* Vamos avanzando en el bucle y canviamos las comas por \0 para diferenciar a la hora de leer*/
-        while (col < 26) {
-            campos[col] = actual;
-            col++;
-            char *coma = strchr(actual, ',');
-            if (coma == NULL) {
-                break;
-            }
-            *coma = '\0';
-            actual = coma + 1;
-        }
-
-        /* Chekcs de formato de la línea*/
-        if (col < 26) {
-            fprintf(stderr, "Error en medidas linea %d: se esperaban 26 campos, pero se han encontrado %d\n", num_linea, col);
+        int estado = analizar_linea(linea, k, num_linea, &resumen);
+        if (estado < 0) {
             return 0;
         }
-
-        if (strchr(actual, ',') != NULL) {
-            fprintf(stderr, "Error en medidas linea %d: se esperaban 26 campos, pero se han encontrado mas de 26\n", num_linea);
-            return 0;
+        if (estado == 1) {
+            actualizar_estadisticas(&stats[resumen.id], &resumen);
         }
-
-        /* Validamos ID y comprobamos que exista en el catálogo de 0 a k-1 */
-        int id = 0;
-        if (!a_entero(campos[0], &id) || id < 0 || id >= k) {
-            fprintf(stderr, "Error en medidas linea %d: ID invalido o fuera de rango\n", num_linea);
-            return 0;
-        }
-
-        /* Validamos el formato AAAA-MM-DD de la fecha */
-        if (!fecha_valida(campos[1])) {
-            fprintf(stderr, "Error en medidas linea %d: FECHA invalida\n", num_linea);
-            return 0;
-        }
-
-        /* Procesamos las 24 columnas horarias (H01 en campos[2] hasta H24 en campos[25]) */
-        for (int h = 1; h <= 24; h++) {
-            const char *campo_hora = campos[1 + h];
-
-            if (campo_hora[0] == '\0') {
-                stats[id].ausentes++;
-            } else {
-                double valor = 0.0;
-                if (!a_double(campo_hora, &valor)) {
-                    fprintf(stderr, "Error en medidas linea %d: valor numerico invalido en H%02d\n", num_linea, h);
-                    return 0;
-                }
-
-                stats[id].presentes++;
-
-                if (stats[id].tiene_extremos == 0) {
-                    stats[id].min_val = valor;
-                    strcpy(stats[id].min_fecha, campos[1]);
-                    stats[id].min_hora = h;
-
-                    stats[id].max_val = valor;
-                    strcpy(stats[id].max_fecha, campos[1]);
-                    stats[id].max_hora = h;
-
-                    stats[id].tiene_extremos = 1;
-                } else {
-                    // Perdonadme por este if pero es que al usar la función la condición queda así de larga
-                    // Ya tenemos la fecha en campos[1], la hora está en la iteración actual, y accedmos a las hora y fecha actuales en la tabla.
-                    if (valor < stats[id].min_val || (valor == stats[id].min_val && es_mas_antiguo(campos[1], h, stats[id].min_fecha, stats[id].min_hora))) {
-                        stats[id].min_val = valor;
-                        strcpy(stats[id].min_fecha, campos[1]);
-                        stats[id].min_hora = h;
-                    }
-
-                    // Mismo caso que antes pero con mayor
-                    if (valor > stats[id].max_val || (valor == stats[id].max_val && es_mas_antiguo(campos[1], h, stats[id].max_fecha, stats[id].max_hora))) { 
-                        stats[id].max_val = valor;
-                        strcpy(stats[id].max_fecha, campos[1]);
-                        stats[id].max_hora = h;
-                    }
-                }
-            }
-        }
-
-        stats[id].filas++;
     }
 
     /* If para comprobar si falló mid-lectura */
