@@ -6,11 +6,31 @@
 │   ├── catalogo.csv
 │   ├── XVPCA.csv
 │   └── XVPCA_small.csv
+├── documentacion_funciones.md
+├── enunciado_p4_proyecto_de_programaci_n_concurrente.md
 ├── Enunciado.pdf
 ├── README.md
 └── src
+    ├── catalogo.c
+    ├── catalogo.h
+    ├── concurrencia.c
+    ├── concurrencia.h
+    ├── estructuradatos.c
+    ├── estructuradatos.h
     ├── Makefile
-    └── secuencial.c
+    ├── medidas.c
+    ├── medidas.h
+    ├── paralelo.c
+    ├── prodcons.c
+    ├── pruebas_paralelo.sh
+    ├── pruebas_prodcons.sh
+    ├── secuencial.c
+    └── tests
+        ├── salida_valida_esperada.tsv
+        ├── test_catalogo_errores.csv
+        ├── test_catalogo_valido.csv
+        ├── test_medidas_errores.csv
+        └── test_medidas_valido.csv
 ```
 
 ## Compilación y Ejecución
@@ -18,7 +38,7 @@
 Para compilar (des del directorio padre):
 ```bash
 cd src
-make
+make all
 ```
 
 Para ejectuar (des del directorio padre):
