@@ -114,8 +114,8 @@ Nos ha dado que no hay ninguna fuga de memoria, ni accesos fuera de límites.
 ## Análisis Memcheck
 
 ```
-gcc -Wall -Wextra -O2 -g secuencial.c estructuradatos.c catalogo.c medidas.c -o secuencial -lm
-valgrind --tool=memcheck --leak-check=full ./secuencial ../data/catalogo.csv ../data/XVPCA_small.csv > /dev/null
+make all
+valgrind --tool=memcheck --leak-check=full ./paralelo catalogo.csv XVPCA_small.csv 2 10 > /dev/null
 ```
 
 No nos ha dado ningun tipo de problema de memoria:
@@ -168,4 +168,56 @@ OK H=4 N=100
 --- H=4 N=1000 ---
 real=1.25 user=4.93 sys=0.06
 OK H=4 N=1000
+```
+
+
+# Código prodcons.c
+
+## Análisis Memcheck
+
+```
+cd src
+make all
+valgrind --tool=memcheck --leak-check=full ./prodcons catalogo.csv XVPCA_small.csv 2 10 2 > /dev/null
+```
+
+No nos ha dado ningun tipo de problema de memoria:
+```
+==19846== HEAP SUMMARY:
+==19846==     in use at exit: 0 bytes in 0 blocks
+==19846==   total heap usage: 1,575 allocs, 1,575 frees, 259,170 bytes allocated
+==19846== 
+==19846== All heap blocks were freed -- no leaks are possible
+==19846== 
+==19846== For lists of detected and suppressed errors, rerun with: -s
+==19846== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+```
+
+
+# Testing de Corrección y tiempo con un Script de Bash
+
+Con la ayuda de la IA hemos creado un archivo para automatizar el testing de tiempo las versiones entre secuencial y prodcons (`pruebas_prodcons.sh`):
+```out
+=== SECUENCIAL ===
+real=2.78 user=2.74 sys=0.03
+=== PRODCONS (N=10) ===
+--- H=1 N=10 B=1 ---
+real=3.15 user=3.56 sys=0.54
+OK H=1 N=10 B=1
+--- H=1 N=10 B=4 ---
+real=3.19 user=3.59 sys=0.53
+OK H=1 N=10 B=4
+--- H=2 N=10 B=1 ---
+real=1.84 user=3.86 sys=0.60
+OK H=2 N=10 B=1
+--- H=2 N=10 B=4 ---
+real=1.72 user=3.70 sys=0.37
+OK H=2 N=10 B=4
+--- H=4 N=10 B=1 ---
+real=1.68 user=6.06 sys=0.94
+OK H=4 N=10 B=1
+--- H=4 N=10 B=4 ---
+real=1.40 user=5.79 sys=0.45
+OK H=4 N=10 B=4
+
 ```
