@@ -1,97 +1,101 @@
-# P4_SO
+# Análisis Concurrente de Calidad del Aire (XVPCA)
+
+![Language](https://img.shields.io/badge/Language-C%20(GNU11)-blue)
+![Concurrency](https://img.shields.io/badge/Concurrency-POSIX%20Threads-orange)
+![Memory](https://img.shields.io/badge/Valgrind-0%20Leaks-brightgreen)
+
+Proyecto de programación concurrente en C desarrollado para **Sistemas Operativos 2** (Universitat de Barcelona). Procesa registros históricos de la *Xarxa de Vigilància i Previsió de la Contaminació Atmosfèrica* (**XVPCA**, Generalitat de Catalunya) —más de 3,6 millones de filas diarias con 24 medidas horarias cada una— para calcular extremos (mínimo y máximo con fecha/hora determinista en empates) y conteo de medidas presentes/ausentes por pareja estación-contaminante.
+
+El objetivo del proyecto es comparar tres arquitecturas de ejecución produciendo una salida **idéntica byte a byte**:
+1. **Secuencial (`secuencial`)**: implementación base monohilo.
+2. **Lectura compartida (`paralelo`)**: `H` hilos trabajadores leen bloques de `N` líneas bajo exclusión mutua (`pthread_mutex_t`), analizan el texto fuera de la sección crítica y vuelcan los resultados con un segundo mutex independiente.
+3. **Productor–Consumidor con monitor (`prodcons`)**: el hilo principal actúa como productor leyendo bloques de `N` líneas hacia un búfer circular de capacidad `B` protegido por un monitor (`pthread_mutex_t` + `pthread_cond_t`), mientras `H` consumidores los procesan. La transferencia entre hilos se realiza mediante **intercambio de punteros (`cell_swap`)** sin copiar cadenas de texto.
+
+---
 
 ## Estructura del Repositorio
-```
-├── data
-│   ├── catalogo.csv
-│   ├── XVPCA.csv
-│   └── XVPCA_small.csv
-├── documentacion_funciones.md
-├── enunciado_p4_proyecto_de_programaci_n_concurrente.md
-├── Enunciado.pdf
-├── README.md
-└── src
-    ├── catalogo.c
-    ├── catalogo.h
-    ├── concurrencia.c
-    ├── concurrencia.h
-    ├── estructuradatos.c
-    ├── estructuradatos.h
-    ├── Makefile
-    ├── medidas.c
-    ├── medidas.h
-    ├── paralelo.c
-    ├── prodcons.c
-    ├── pruebas_paralelo.sh
-    ├── pruebas_prodcons.sh
-    ├── secuencial.c
-    └── tests
-        ├── salida_valida_esperada.tsv
-        ├── test_catalogo_errores.csv
-        ├── test_catalogo_valido.csv
-        ├── test_medidas_errores.csv
-        └── test_medidas_valido.csv
+
+```text
+.
+├── data/
+│   ├── catalogo.csv              # Catálogo de parejas estación-contaminante (IDs 0..K-1)
+│   └── XVPCA_small.csv           # Subconjunto reducido para pruebas rápidas
+├── src/
+│   ├── Makefile                  # Compilación de las tres versiones (-Wall -Wextra -O2 -std=gnu11)
+│   ├── secuencial.c              # Versión 1: ejecución secuencial
+│   ├── paralelo.c                # Versión 2: hilos POSIX con lectura compartida por bloques
+│   ├── prodcons.c                # Versión 3: productor-consumidor mediante monitor circular
+│   ├── concurrencia.c / .h       # Bloques (cell), intercambio por punteros y actualización protegida
+│   ├── estructuradatos.c / .h    # Estructuras de estadísticas, salida TSV y liberación de memoria
+│   ├── catalogo.c / .h           # Carga y validación del catálogo
+│   ├── medidas.c / .h            # Parseo de filas CSV, validación y cálculo de extremos
+│   └── tests/                    # Casos de prueba unitarios (válidos, errores y salida esperada)
+│       ├── test_catalogo_valido.csv
+│       ├── test_medidas_valido.csv
+│       ├── salida_valida_esperada.tsv
+│       ├── test_catalogo_errores.csv
+│       └── test_medidas_errores.csv
+├── Enunciado.pdf                 # Especificación original del proyecto
+└── README.md
 ```
 
-## Compilación y Ejecución
+> **Nota:** El dataset completo (`data/XVPCA.csv`, ~3,65M filas) está excluido del repositorio por tamaño mediante `.gitignore`.
 
-Para compilar (des del directorio padre):
-```bash
-cd src
-make all
-```
+---
 
-Para ejectuar (des del directorio padre):
-```bash
-./src/secuencial data/catalogo.csv data/XVPCA_small.csv
-```
+## Compilación y Uso
 
-## Ejecución de Casos de Test
+### Compilación
 
-En la carpeta `src/tests` hay almacenados dos tipos e ficheros csv: errores, valido. Tmabién hay un fichero de salida_valida_esperada.tsv para compararlo. Los ficheros de errores paran el código (que es lo que debería hacer) y se tienen que ejectuar línea a línea. Para ejecutar los tests válidos se compara la ejecución la salida del programa con los ficheros válidos con el fichero de salida correcta, esto se puede hacer con:
+Desde la raíz del repositorio:
 
 ```bash
-cd src
-./secuencial tests/test_catalogo_valido.csv tests/test_medidas_valido.csv > /tmp/out_valido.tsv
-diff -u tests/salida_valida_esperada.tsv /tmp/out_valido.tsv
+make -C src all
 ```
 
-Si diff no imprime nada el output es correcto.
-
-
-## Medición de Tiempos
-
-Para medir los tiempos se usa el programa `time` de la siguiente manera:
+Para limpiar binarios y archivos objeto:
 
 ```bash
-cd src 
-make
-cd ..
-/usr/bin/time -f "real=%e user=%U sys=%S" ./src/secuencial data/catalogo.csv data/XVPCA.csv > /dev/null
+make -C src clean
 ```
 
-### Resultados Secuencial
+### Ejecución
 
-Con el archivo pequeño `XVPCA_small.csv`, hemos tenido un tiempo real de media 0.007s.
+Todas las versiones imprimen por `stdout` una tabla **TSV** ordenada por `ID` con 12 columnas (`ID`, `CODI_EOI`, `MAGNITUD`, `UNIDAD`, `MIN`, `FECHA_MIN`, `HORA_MIN`, `MAX`, `FECHA_MAX`, `HORA_MAX`, `PRESENTES`, `AUSENTES`) y envían diagnósticos de error a `stderr`.
 
-Con el archivo grande `XVPCA.csv` la media de los  resultados ha sido:
+- **Secuencial**:
+  ```bash
+  ./src/secuencial data/catalogo.csv data/XVPCA_small.csv
+  ```
+- **Paralelo** (`H` = hilos trabajadores, `N` = líneas por bloque):
+  ```bash
+  ./src/paralelo data/catalogo.csv data/XVPCA_small.csv 4 100
+  ```
+- **Productor–Consumidor** (`H` = consumidores, `N` = líneas por bloque, `B` = capacidad del búfer en bloques):
+  ```bash
+  ./src/prodcons data/catalogo.csv data/XVPCA_small.csv 4 10 4
+  ```
+
+---
+
+## Verificación y Tests
+
+La carpeta `src/tests/` incluye casos límite (una medida, ceros, valores negativos, empates de extremos, horas ausentes, IDs sin medidas presentes) y su salida de referencia `salida_valida_esperada.tsv`, además de ficheros con errores de formato para validar el manejo de errores en `secuencial`.
 
 ```bash
-real=2.68 user=2.63 sys=0.03
+./src/secuencial src/tests/test_catalogo_valido.csv src/tests/test_medidas_valido.csv > /tmp/out_valido.tsv
+diff -u src/tests/salida_valida_esperada.tsv /tmp/out_valido.tsv
 ```
 
-## Análsis con Callgrind
+Si `diff` no produce salida, el resultado coincide exactamente con el esperado. El mismo procedimiento se utiliza para verificar que `paralelo` y `prodcons` generan una salida idéntica a `secuencial` bajo cualquier combinación de `H`, `N` y `B`.
 
-Se ha llevado a cabo una análisis con ña herramient callgrind de valgrind, usando:
+---
 
-```bash
-cd src
-gcc -Wall -Wextra -O2 -g secuencial.c estructuradatos.c catalogo.c medidas.c -o secuencial -lm
-valgrind --tool=callgrind --callgrind-out-file=callgrind.out ./secuencial ../data/catalogo.csv ../data/XVPCA_small.csv > /dev/null
-kcachegrind callgrind.out
-```
+## Perfilado y Análisis de Memoria
 
-Esta tabla resume lo que nos ha dado:
+### Callgrind (versión secuencial sobre `XVPCA_small.csv`)
+
+El perfilado con `valgrind --tool=callgrind` (compilado con `-O2 -g`) muestra que el coste computacional se concentra en el parseo de texto y la conversión a punto flotante (`procesar_medidas` + `a_double` / `strtod`), lo que justifica sacar completamente el análisis de líneas fuera de las secciones críticas:
 
 | Función | Origen | Llamadas (`Called`) | Coste propio (`Self`) | Coste acumulado (`Incl.`) |
 | :--- | :--- | :---: | :---: | :---: |
@@ -107,137 +111,48 @@ Esta tabla resume lo que nos ha dado:
 | `fgets` | Biblioteca (`libc`) | 3.137 | 0,64 % | 1,84 % |
 | `liberar_catalogo` | Propia (`estructuradatos.c`) | 1 | 0,00 % | 0,83 % |
 
+### Memcheck
 
-## Análisis con Memcheck
+Las tres versiones han sido verificadas con `valgrind --tool=memcheck --leak-check=full`, obteniendo **0 errores y 0 bytes fugados** en todos los casos:
 
-Se ha hecho un análisis con la herramienta Memcheck de Valgrind, usando:
+- `secuencial`: `0 bytes in 0 blocks` (`1,558 allocs, 1,558 frees`)
+- `paralelo` (`H=2, N=10`): `0 bytes in 0 blocks`, `0 errors`
+- `prodcons` (`H=2, N=10, B=2`): `0 bytes in 0 blocks` (`1,575 allocs, 1,575 frees`)
 
-```bash
-gcc -Wall -Wextra -O2 -g secuencial.c estructuradatos.c catalogo.c medidas.c -o secuencial -lm
-valgrind --tool=memcheck --leak-check=full ./secuencial ../data/catalogo.csv ../data/XVPCA_small.csv > /dev/null
-```
+---
 
-Nos ha dado que no hay ninguna fuga de memoria, ni accesos fuera de límites.
-```out
-==25181== HEAP SUMMARY:
-==25181==     in use at exit: 0 bytes in 0 blocks
-==25181==   total heap usage: 1,558 allocs, 1,558 frees, 231,074 bytes allocated
-==25181== 
-==25181== All heap blocks were freed -- no leaks are possible
-==25181== 
-==25181== For lists of detected and suppressed errors, rerun with: -s
-==25181== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
-```
+## Resultados de Rendimiento
 
-# Código paralelo.c
+Mediciones realizadas sobre el dataset completo (`XVPCA.csv`) compilado con `-O2` usando `/usr/bin/time -f "real=%e user=%U sys=%S"`:
 
-## Análisis Memcheck
+### Lectura compartida (`paralelo`) vs. Secuencial (`real = 2.73s`)
 
-```
-make all
-valgrind --tool=memcheck --leak-check=full ./paralelo catalogo.csv XVPCA_small.csv 2 10 > /dev/null
-```
+| Configuración | `real` (s) | `user` (s) | `sys` (s) | Aceleración ($S$) |
+| :--- | :---: | :---: | :---: | :---: |
+| `secuencial` | 2.73 | 2.70 | 0.03 | 1.00× |
+| `H=1, N=1` | 2.92 | 2.88 | 0.03 | 0.93× |
+| `H=1, N=100` | 2.90 | 2.86 | 0.03 | 0.94× |
+| `H=1, N=1000` | 2.96 | 2.92 | 0.03 | 0.92× |
+| `H=2, N=1` | 1.88 | 3.54 | 0.15 | 1.45× |
+| `H=2, N=10` | 1.61 | 3.14 | 0.06 | 1.70× |
+| `H=2, N=100` | 1.55 | 3.06 | 0.04 | 1.76× |
+| `H=2, N=1000` | 1.58 | 3.10 | 0.04 | 1.73× |
+| `H=4, N=1` | 1.93 | 5.94 | 1.05 | 1.41× |
+| **`H=4, N=100`** | **1.10** | **4.31** | **0.06** | **2.48×** |
+| `H=4, N=1000` | 1.25 | 4.93 | 0.06 | 2.18× |
 
-No nos ha dado ningun tipo de problema de memoria:
-```
-==18197== HEAP SUMMARY:
-==18197==     in use at exit: 0 bytes in 0 blocks
-==18197==   total heap usage: 1 allocs, 1 frees, 472 bytes allocated
-==18197== 
-==18197== All heap blocks were freed -- no leaks are possible
-==18197== 
-==18197== For lists of detected and suppressed errors, rerun with: -s
-==18197== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
-```
+### Productor–Consumidor (`prodcons`, `N=10`) vs. Secuencial (`real = 2.78s`)
 
+| Configuración | `real` (s) | `user` (s) | `sys` (s) | Aceleración ($S$) |
+| :--- | :---: | :---: | :---: | :---: |
+| `secuencial` | 2.78 | 2.74 | 0.03 | 1.00× |
+| `H=1, N=10, B=1` | 3.15 | 3.56 | 0.54 | 0.88× |
+| `H=1, N=10, B=4` | 3.19 | 3.59 | 0.53 | 0.87× |
+| `H=2, N=10, B=1` | 1.84 | 3.86 | 0.60 | 1.51× |
+| `H=2, N=10, B=4` | 1.72 | 3.70 | 0.37 | 1.62× |
+| `H=4, N=10, B=1` | 1.68 | 6.06 | 0.94 | 1.65× |
+| **`H=4, N=10, B=4`** | **1.40** | **5.79** | **0.45** | **1.99×** |
 
-# Testing de Corrección y tiempo con un Script de Bash
-
-Con la ayuda de la IA hemos creado un archivo para automatizar el testing de tiempo las versiones entre secuencial y paralelo (`pruebas_paralelo.sh`):
-```out
-=== SECUENCIAL ===
-real=2.73 user=2.70 sys=0.03
-=== PARALELO ===
---- H=1 N=1 ---
-real=2.92 user=2.88 sys=0.03
-OK H=1 N=1
---- H=1 N=100 ---
-real=2.90 user=2.86 sys=0.03
-OK H=1 N=100
---- H=1 N=1000 ---
-real=2.96 user=2.92 sys=0.03
-OK H=1 N=1000
---- H=2 N=1 ---
-real=1.88 user=3.54 sys=0.15
-OK H=2 N=1
---- H=2 N=10 ---
-real=1.61 user=3.14 sys=0.06
-OK H=2 N=10
---- H=2 N=100 ---
-real=1.55 user=3.06 sys=0.04
-OK H=2 N=100
---- H=2 N=1000 ---
-real=1.58 user=3.10 sys=0.04
-OK H=2 N=1000
---- H=4 N=1 ---
-real=1.93 user=5.94 sys=1.05
-OK H=4 N=1
---- H=4 N=100 ---
-real=1.10 user=4.31 sys=0.06
-OK H=4 N=100
---- H=4 N=1000 ---
-real=1.25 user=4.93 sys=0.06
-OK H=4 N=1000
-```
-
-
-# Código prodcons.c
-
-## Análisis Memcheck
-
-```
-cd src
-make all
-valgrind --tool=memcheck --leak-check=full ./prodcons catalogo.csv XVPCA_small.csv 2 10 2 > /dev/null
-```
-
-No nos ha dado ningun tipo de problema de memoria:
-```
-==19846== HEAP SUMMARY:
-==19846==     in use at exit: 0 bytes in 0 blocks
-==19846==   total heap usage: 1,575 allocs, 1,575 frees, 259,170 bytes allocated
-==19846== 
-==19846== All heap blocks were freed -- no leaks are possible
-==19846== 
-==19846== For lists of detected and suppressed errors, rerun with: -s
-==19846== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
-```
-
-
-# Testing de Corrección y tiempo con un Script de Bash
-
-Con la ayuda de la IA hemos creado un archivo para automatizar el testing de tiempo las versiones entre secuencial y prodcons (`pruebas_prodcons.sh`):
-```out
-=== SECUENCIAL ===
-real=2.78 user=2.74 sys=0.03
-=== PRODCONS (N=10) ===
---- H=1 N=10 B=1 ---
-real=3.15 user=3.56 sys=0.54
-OK H=1 N=10 B=1
---- H=1 N=10 B=4 ---
-real=3.19 user=3.59 sys=0.53
-OK H=1 N=10 B=4
---- H=2 N=10 B=1 ---
-real=1.84 user=3.86 sys=0.60
-OK H=2 N=10 B=1
---- H=2 N=10 B=4 ---
-real=1.72 user=3.70 sys=0.37
-OK H=2 N=10 B=4
---- H=4 N=10 B=1 ---
-real=1.68 user=6.06 sys=0.94
-OK H=4 N=10 B=1
---- H=4 N=10 B=4 ---
-real=1.40 user=5.79 sys=0.45
-OK H=4 N=10 B=4
-
-```
+### Conclusiones clave
+- Con `N=1` y múltiples hilos (`H=4`), la contención sobre los mutex dispara el tiempo de sistema (`sys=1.05s`). Agrupar líneas en bloques (`N=100`) amortiza la sincronización y alcanza una aceleración de **2.48×**.
+- En `prodcons`, aumentar la capacidad del búfer de `B=1` a `B=4` reduce el bloqueo entre productor y consumidores (bajando `sys` de `0.94s` a `0.45s` con `H=4`) y mejora el tiempo real hasta **1.40s** (**1.99×**).

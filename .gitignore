@@ -10,6 +10,11 @@
 !test_medidas_valido.csv
 
 
-# Ejecutables y archivos objeto generados al compilar todos fuera
+# Ejecutables, archivos objeto y trazas de perfilado
 *.o
+src/secuencial
+src/paralelo
+src/prodcons
+callgrind.out*
+
 
